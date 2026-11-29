@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
@@ -68,6 +68,9 @@ const CLIENT_USER = {
   email: 'ana@ejemplo.com',
   rol: 'cliente',
 };
+
+const ORDERS_PAGE_1 = 'GET /api/pedidos?page=1&limit=10';
+const ORDERS_PAGE_2 = 'GET /api/pedidos?page=2&limit=10';
 
 function loginAs(user = ADMIN_USER) {
   localStorage.setItem('mhj_auth_token', 'fake-jwt-token');
@@ -384,7 +387,8 @@ test('iniciar sesión actualiza el navbar con el perfil del usuario', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
 
   const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
-  expect(await within(nav).findByRole('link', { name: 'Ana Pérez' })).toHaveAttribute('href', '/perfil');
+  expect(await within(nav).findByRole('button', { name: 'Cuenta de Ana Pérez' })).toBeInTheDocument();
+  expect(within(nav).getByRole('link', { name: 'Mi perfil' })).toHaveAttribute('href', '/perfil');
   expect(within(nav).getByRole('link', { name: 'Mis pedidos' })).toHaveAttribute('href', '/mis-pedidos');
 });
 
@@ -397,7 +401,7 @@ test('un visitante sin sesión es redirigido a login al intentar entrar a /mis-p
 test('/mis-pedidos muestra los pedidos del usuario autenticado', async () => {
   mockApi({
     ...loginAs(CLIENT_USER),
-    'GET /api/pedidos': () =>
+    [ORDERS_PAGE_1]: () =>
       jsonResponse(200, {
         data: [
           {
@@ -421,10 +425,345 @@ test('cerrar sesión limpia el token y vuelve a mostrar Ingresar y Registrarse e
   renderAt('/perfil');
 
   expect(await screen.findByRole('link', { name: 'Ver mis pedidos' })).toHaveAttribute('href', '/mis-pedidos');
-  await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+  await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Cerrar sesión' }));
 
   const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
   expect(await within(nav).findByRole('link', { name: 'Ingresar' })).toHaveAttribute('href', '/login');
   expect(within(nav).getByRole('link', { name: 'Registrarse' })).toHaveAttribute('href', '/registro');
   expect(localStorage.getItem('mhj_auth_token')).toBeNull();
+});
+
+// ---------- Menú de la cuenta ----------
+
+test('el menú de la cuenta se abre con el botón y se cierra con Escape, un clic afuera o al elegir un link', async () => {
+  mockApi({ ...loginAs(CLIENT_USER), [ORDERS_PAGE_1]: () => jsonResponse(200, { data: [] }) });
+  renderAt('/contacto');
+
+  const button = await screen.findByRole('button', { name: 'Cuenta de Ana Pérez' });
+  expect(button).toHaveTextContent(/^AAna$/); // Inicial y primer nombre, sin el apellido.
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+
+  await userEvent.click(button);
+  expect(button).toHaveAttribute('aria-expanded', 'true');
+  await userEvent.keyboard('{esc}');
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(button).toHaveFocus();
+
+  await userEvent.click(button);
+  await userEvent.click(screen.getByRole('main'));
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+
+  await userEvent.click(button);
+  await userEvent.click(screen.getByRole('link', { name: 'Mis pedidos' }));
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(await screen.findByText('Todavía no realizaste pedidos.')).toBeInTheDocument();
+});
+
+test('cerrar sesión desde el menú de la cuenta borra el token', async () => {
+  mockApi({ ...loginAs(CLIENT_USER) });
+  renderAt('/contacto');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Cuenta de Ana Pérez' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+
+  expect(localStorage.getItem('mhj_auth_token')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Ingresar' })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: 'Sofá Patagonia' })).toBeInTheDocument(); // Vuelve al inicio.
+});
+
+// ---------- Compra ----------
+
+function saveCartItems(...items) {
+  localStorage.setItem('mhj_cart', JSON.stringify(items));
+}
+
+function savedCart() {
+  return JSON.parse(localStorage.getItem('mhj_cart'));
+}
+
+function postedOrders() {
+  return global.fetch.mock.calls.filter(([url, options]) => url === '/api/pedidos' && options?.method === 'POST');
+}
+
+const ORDER = { _id: '665f1c2e8b3a4d0012abcdef', total: 97000, estado: 'confirmado', items: [] };
+
+/** El botón se habilita cuando terminan de cargar la sesión y los datos del carrito. */
+async function findCheckoutButton() {
+  const button = await screen.findByRole('button', { name: 'Finalizar Compra' });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+}
+
+test('el ícono del carrito lleva a /carrito, que muestra productos, cantidades y total', async () => {
+  saveCartItems({ product: SOFA, quantity: 2 });
+  renderAt('/');
+
+  expect(cartLink()).toHaveAttribute('href', '/carrito');
+  await userEvent.click(cartLink());
+
+  const list = await screen.findByRole('list', { name: 'Productos del carrito' });
+  expect(within(list).getByRole('link', { name: 'Sofá Patagonia' })).toBeInTheDocument();
+  expect(within(list).getByText('$97.000')).toBeInTheDocument();
+
+  await findCheckoutButton();
+  await userEvent.click(screen.getByRole('button', { name: 'Quitar una unidad de Sofá Patagonia' }));
+  expect(within(list).getByText('$48.500')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: /^Eliminar Sofá Patagonia/ }));
+  expect(screen.getByText('Tu carrito está vacío.')).toBeInTheDocument();
+});
+
+test('el carrito se mantiene al recargar la página', async () => {
+  const { unmount } = renderAt(`/productos/${SOFA._id}`);
+  await userEvent.click(await screen.findByRole('button', { name: 'Agregar Sofá Patagonia al carrito' }));
+  unmount();
+
+  renderAt('/contacto');
+  expect(cartLink()).toHaveAccessibleName('Ver carrito, 1 productos');
+});
+
+test.each([
+  ['JSON inválido', '{roto'],
+  ['algo que no es una lista', '{"a":1}'],
+  ['ítems incompletos', '[null,{"quantity":1},{"product":{"_id":"1","nombre":"X","precio":"1"},"quantity":1}]'],
+])('si el carrito guardado tiene %s, empieza vacío', (_, saved) => {
+  localStorage.setItem('mhj_cart', saved);
+  renderAt('/contacto');
+
+  expect(cartLink()).toHaveAccessibleName('Ver carrito, 0 productos');
+});
+
+test('finalizar la compra envía el pedido con el token, vacía el carrito y lo confirma', async () => {
+  saveCartItems({ product: SOFA, quantity: 2 });
+  mockApi({ ...loginAs(CLIENT_USER), 'POST /api/pedidos': () => jsonResponse(201, { data: ORDER }) });
+  renderAt('/carrito');
+
+  await userEvent.click(await findCheckoutButton());
+
+  expect(await screen.findByRole('heading', { name: '¡Gracias por tu compra!' })).toBeInTheDocument();
+  expect(screen.getByText('$97.000')).toBeInTheDocument();
+  expect(cartLink()).toHaveAccessibleName('Ver carrito, 0 productos');
+  expect(savedCart()).toEqual([]);
+
+  expect(postedOrders()).toHaveLength(1);
+  const [, options] = postedOrders()[0];
+  expect(options.headers.Authorization).toBe('Bearer fake-jwt-token');
+  expect(JSON.parse(options.body)).toEqual({
+    items: [{ productoId: SOFA._id, cantidad: 2, precioEsperado: 48500 }],
+  });
+});
+
+test.each([
+  ['iniciar sesión', 'POST /api/auth/login'],
+  ['registrarse', 'POST /api/auth/registro'],
+])('sin sesión no se envía el pedido: pide login y al %s vuelve al carrito', async (action, endpoint) => {
+  saveCartItems({ product: SOFA, quantity: 1 });
+  mockApi({ [endpoint]: () => jsonResponse(200, { data: { token: 'nuevo-jwt', user: CLIENT_USER } }) });
+  renderAt('/carrito');
+
+  await userEvent.click(await findCheckoutButton());
+  expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+  expect(postedOrders()).toHaveLength(0);
+
+  if (action === 'registrarse') {
+    await userEvent.click(screen.getByRole('link', { name: 'Registrate acá' }));
+    await userEvent.type(screen.getByLabelText('Nombre completo'), 'Ana Pérez');
+  }
+  await userEvent.type(screen.getByLabelText('Email'), 'ana@ejemplo.com');
+  await userEvent.type(screen.getByLabelText('Contraseña'), 'secreto123');
+  await userEvent.click(screen.getByRole('button', { name: action === 'registrarse' ? 'Registrarse' : 'Ingresar' }));
+
+  expect(await screen.findByRole('heading', { name: 'Carrito' })).toBeInTheDocument();
+  expect(cartLink()).toHaveAccessibleName('Ver carrito, 1 productos');
+});
+
+test('si el servidor rechaza el pedido, muestra el motivo, conserva el carrito y lo actualiza', async () => {
+  let stock = 5;
+  saveCartItems({ product: SOFA, quantity: 3 });
+  mockApi({
+    ...loginAs(CLIENT_USER),
+    [`GET /api/productos/${SOFA._id}`]: () => jsonResponse(200, { data: { ...SOFA, stock } }),
+    'POST /api/pedidos': () => {
+      stock = 1; // Otra persona compró en el medio.
+      return jsonResponse(409, { error: { status: 409, message: 'Stock insuficiente' } });
+    },
+  });
+  renderAt('/carrito');
+
+  await userEvent.click(await findCheckoutButton());
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Stock insuficiente');
+  expect(await screen.findByText(/Ajustamos la cantidad de "Sofá Patagonia" a 1/)).toBeInTheDocument();
+  expect(cartLink()).toHaveAccessibleName('Ver carrito, 1 productos');
+});
+
+test.each([
+  ['un corte de red', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ['un error 502', () => jsonResponse(502, null)],
+])('ante %s al comprar, avisa que revise sus pedidos y conserva el carrito', async (_, response) => {
+  saveCartItems({ product: SOFA, quantity: 1 });
+  mockApi({ ...loginAs(CLIENT_USER), 'POST /api/pedidos': response });
+  renderAt('/carrito');
+
+  await userEvent.click(await findCheckoutButton());
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('revisá en "Mis pedidos" si quedó registrado');
+  expect(savedCart()).toHaveLength(1);
+});
+
+test('si la sesión vence al comprar, se cierra y conserva el carrito', async () => {
+  saveCartItems({ product: SOFA, quantity: 1 });
+  mockApi({
+    ...loginAs(CLIENT_USER),
+    'POST /api/pedidos': () => jsonResponse(401, { error: { status: 401, message: 'Token inválido o expirado' } }),
+  });
+  renderAt('/carrito');
+
+  await userEvent.click(await findCheckoutButton());
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Tu sesión venció');
+  expect(localStorage.getItem('mhj_auth_token')).toBeNull();
+  expect(savedCart()).toHaveLength(1);
+});
+
+test('no se puede enviar el mismo pedido dos veces, ni saliendo del carrito y volviendo', async () => {
+  let respond;
+  saveCartItems({ product: SOFA, quantity: 1 });
+  mockApi({ ...loginAs(CLIENT_USER), 'POST /api/pedidos': () => new Promise((resolve) => { respond = resolve; }) });
+  renderAt('/carrito');
+
+  await userEvent.dblClick(await findCheckoutButton());
+  expect(screen.getByRole('button', { name: 'Procesando pedido…' })).toBeDisabled();
+
+  await userEvent.click(screen.getByRole('link', { name: '← Seguir comprando' }));
+  expect(await screen.findByRole('button', { name: 'Agregar Mesa Pampa al carrito' })).toBeDisabled();
+
+  await userEvent.click(cartLink());
+  expect(screen.getByRole('button', { name: 'Procesando pedido…' })).toBeDisabled();
+  expect(postedOrders()).toHaveLength(1);
+
+  await act(async () => respond(await jsonResponse(201, { data: ORDER })));
+  expect(await screen.findByRole('heading', { name: '¡Gracias por tu compra!' })).toBeInTheDocument();
+  expect(cartLink()).toHaveAccessibleName('Ver carrito, 0 productos');
+});
+
+test('al abrir el carrito se actualizan precios y se quitan productos que ya no existen', async () => {
+  saveCartItems({ product: { ...SOFA, precio: 40000 }, quantity: 1 }, { product: MESA, quantity: 1 });
+  renderAt('/carrito'); // El mock devuelve 404 para el detalle de la mesa.
+
+  expect(await screen.findByText('El precio de "Sofá Patagonia" cambió de $40.000 a $48.500.')).toBeInTheDocument();
+  expect(screen.getByText('Quitamos "Mesa Pampa" porque ya no está disponible.')).toBeInTheDocument();
+  expect(savedCart()).toEqual([expect.objectContaining({ product: expect.objectContaining({ precio: 48500 }) })]);
+});
+
+test('si no se puede actualizar el carrito, avisa y no quita productos', async () => {
+  saveCartItems({ product: SOFA, quantity: 1 });
+  mockApi({ [`GET /api/productos/${SOFA._id}`]: () => Promise.reject(new TypeError('Failed to fetch')) });
+  renderAt('/carrito');
+
+  expect(await screen.findByText(/No pudimos actualizar los precios y el stock/)).toBeInTheDocument();
+  expect(savedCart()).toHaveLength(1);
+});
+
+// ---------- Sesión ----------
+
+test.each([
+  ['un error de red', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ['un error 503', () => jsonResponse(503, { error: { status: 503, message: 'Base de datos no disponible' } })],
+])('ante %s al recargar, conserva la sesión y permite reintentar', async (_, failure) => {
+  let failing = true;
+  loginAs(CLIENT_USER);
+  mockApi({ 'GET /api/auth/perfil': () => (failing ? failure() : jsonResponse(200, { data: CLIENT_USER })) });
+  renderAt('/perfil');
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos verificar tu sesión');
+  expect(localStorage.getItem('mhj_auth_token')).toBe('fake-jwt-token');
+  expect(screen.queryByRole('link', { name: 'Ingresar' })).not.toBeInTheDocument();
+
+  failing = false;
+  await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  expect(await screen.findByRole('heading', { name: 'Ana Pérez' })).toBeInTheDocument();
+});
+
+test('si el token venció, al recargar se cierra la sesión', async () => {
+  loginAs(CLIENT_USER);
+  mockApi({ 'GET /api/auth/perfil': () => jsonResponse(401, { error: { status: 401, message: 'Token inválido o expirado' } }) });
+  renderAt('/perfil');
+
+  expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+  expect(localStorage.getItem('mhj_auth_token')).toBeNull();
+});
+
+test('si el token vence mientras se usa el sitio, /mis-pedidos lleva al login', async () => {
+  mockApi({
+    ...loginAs(CLIENT_USER),
+    [ORDERS_PAGE_1]: () => jsonResponse(401, { error: { status: 401, message: 'Token inválido o expirado' } }),
+  });
+  renderAt('/mis-pedidos');
+
+  expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+  expect(localStorage.getItem('mhj_auth_token')).toBeNull();
+});
+
+test('un 401 tardío de un token anterior no cierra la sesión nueva', async () => {
+  let respondOldProfile;
+  loginAs(CLIENT_USER);
+  mockApi({
+    'GET /api/auth/perfil': () => new Promise((resolve) => { respondOldProfile = resolve; }),
+    'POST /api/auth/login': () => jsonResponse(200, { data: { token: 'nuevo-jwt', user: CLIENT_USER } }),
+  });
+  renderAt('/login');
+
+  await userEvent.type(screen.getByLabelText('Email'), 'ana@ejemplo.com');
+  await userEvent.type(screen.getByLabelText('Contraseña'), 'secreto123');
+  await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
+  expect(await screen.findByRole('button', { name: 'Cuenta de Ana Pérez' })).toBeInTheDocument();
+
+  await act(async () => respondOldProfile(await jsonResponse(401, { error: { status: 401, message: 'Token inválido' } })));
+  expect(screen.getByRole('button', { name: 'Cuenta de Ana Pérez' })).toBeInTheDocument();
+  expect(localStorage.getItem('mhj_auth_token')).toBe('nuevo-jwt');
+});
+
+test('un login con contraseña incorrecta muestra el error y no envía un token viejo', async () => {
+  mockApi({ 'POST /api/auth/login': () => jsonResponse(401, { error: { status: 401, message: 'Credenciales inválidas' } }) });
+  renderAt('/login');
+  localStorage.setItem('mhj_auth_token', 'token-viejo');
+
+  await userEvent.type(screen.getByLabelText('Email'), 'ana@ejemplo.com');
+  await userEvent.type(screen.getByLabelText('Contraseña'), 'incorrecta');
+  await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales inválidas');
+  const [, options] = global.fetch.mock.calls.find(([url]) => url === '/api/auth/login');
+  expect(options.headers.Authorization).toBeUndefined();
+});
+
+// ---------- Mis pedidos ----------
+
+function orderNamed(id, nombre) {
+  return { _id: id, estado: 'confirmado', total: 100, items: [{ producto: SOFA._id, nombre, cantidad: 1, subtotal: 100 }] };
+}
+
+test('/mis-pedidos carga más páginas sin repetir pedidos y permite reintentar si falla', async () => {
+  let failing = true;
+  const first = orderNamed('pedido-1', 'Primero');
+  mockApi({
+    ...loginAs(CLIENT_USER),
+    [ORDERS_PAGE_1]: () => jsonResponse(200, { data: [first], pagination: { hasNextPage: true } }),
+    [ORDERS_PAGE_2]: () =>
+      failing
+        ? jsonResponse(500, { error: { status: 500, message: 'Error interno del servidor' } })
+        : jsonResponse(200, { data: [first, orderNamed('pedido-2', 'Segundo')], pagination: { hasNextPage: false } }),
+  });
+  renderAt('/mis-pedidos');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Ver más pedidos' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Error interno del servidor');
+  expect(screen.getByText('Primero × 1')).toBeInTheDocument();
+
+  failing = false;
+  await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  expect(await screen.findByText('Segundo × 1')).toBeInTheDocument();
+  expect(screen.getAllByText('Primero × 1')).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Ver más pedidos' })).not.toBeInTheDocument();
 });

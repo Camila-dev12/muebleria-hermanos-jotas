@@ -1,10 +1,6 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getMyOrders } from '../services/ordersService';
-
-function formatPrice(value) {
-  return `$${Number(value || 0).toLocaleString('es-AR')}`;
-}
+import useOrders from '../hooks/useOrders';
+import { formatPrice } from '../utils/formatPrice';
 
 function formatDate(isoDate) {
   if (!isoDate) return '';
@@ -18,28 +14,7 @@ function formatDate(isoDate) {
 }
 
 function MyOrdersPage() {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-
-    getMyOrders()
-      .then((data) => {
-        if (!cancelled) setOrders(Array.isArray(data) ? data : []);
-      })
-      .catch((requestError) => {
-        if (!cancelled) setError(requestError.message);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { orders, hasMore, loading, error, loadMore, retry } = useOrders();
 
   return (
     <section className="section orders-page">
@@ -48,18 +23,6 @@ function MyOrdersPage() {
         <h1>Mis pedidos</h1>
         <p>Historial de compras registradas con tu cuenta.</p>
       </div>
-
-      {loading && (
-        <p className="catalog-message" aria-busy="true">
-          Cargando tus pedidos…
-        </p>
-      )}
-
-      {!loading && error && (
-        <div className="catalog-message catalog-message--error" role="alert">
-          <p>{error}</p>
-        </div>
-      )}
 
       {!loading && !error && orders.length === 0 && (
         <div className="auth-card orders-empty">
@@ -70,7 +33,7 @@ function MyOrdersPage() {
         </div>
       )}
 
-      {!loading && !error && orders.length > 0 && (
+      {orders.length > 0 && (
         <div className="orders-list">
           {orders.map((order) => (
             <article key={order._id} className="order-card">
@@ -99,6 +62,29 @@ function MyOrdersPage() {
               </footer>
             </article>
           ))}
+        </div>
+      )}
+
+      {loading && (
+        <p className="catalog-message" aria-busy="true">
+          Cargando tus pedidos…
+        </p>
+      )}
+
+      {!loading && error && (
+        <div className="catalog-message catalog-message--error" role="alert">
+          <p>{error}</p>
+          <button type="button" className="button" onClick={retry}>
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && hasMore && (
+        <div className="orders-page__more">
+          <button type="button" className="button button--ghost" onClick={loadMore}>
+            Ver más pedidos
+          </button>
         </div>
       )}
     </section>

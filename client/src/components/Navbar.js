@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
+import AccountMenu from './AccountMenu';
 
 const PUBLIC_LINKS = [
   { to: '/', label: 'Inicio', end: true },
@@ -8,8 +10,9 @@ const PUBLIC_LINKS = [
   { to: '/contacto', label: 'Contacto' },
 ];
 
-function Navbar({ cartCount = 0 }) {
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+function Navbar() {
+  const { user, loading, sessionError, retrySession, isAuthenticated, isAdmin, logout } = useAuth();
+  const { count: cartCount } = useCart();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -86,27 +89,14 @@ function Navbar({ cartCount = 0 }) {
           </form>
 
           <div className="navbar__auth">
-            {isAuthenticated ? (
-              <>
-                <NavLink
-                  to="/mis-pedidos"
-                  className={({ isActive }) => (isActive ? 'navbar__link--active' : '')}
-                  onClick={closeMenu}
-                >
-                  Mis pedidos
-                </NavLink>
-                <NavLink
-                  to="/perfil"
-                  className={({ isActive }) => (isActive ? 'navbar__link--active' : '')}
-                  onClick={closeMenu}
-                >
-                  {user?.nombre}
-                </NavLink>
-                <button type="button" className="link-button" onClick={handleLogout}>
-                  Salir
-                </button>
-              </>
-            ) : (
+            {loading && <span className="navbar__session" aria-live="polite">Cargando sesión…</span>}
+            {sessionError && (
+              <button type="button" className="link-button" onClick={retrySession}>
+                Reintentar sesión
+              </button>
+            )}
+            {isAuthenticated && <AccountMenu user={user} onNavigate={closeMenu} onLogout={handleLogout} />}
+            {!isAuthenticated && !loading && !sessionError && (
               <>
                 <NavLink
                   to="/login"
@@ -128,7 +118,7 @@ function Navbar({ cartCount = 0 }) {
         </nav>
 
         <div className="navbar__actions">
-          <Link className="navbar__cart" to="/productos" onClick={closeMenu} aria-label={`Ver carrito, ${cartCount} productos`}>
+          <Link className="navbar__cart" to="/carrito" onClick={closeMenu} aria-label={`Ver carrito, ${cartCount} productos`}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="9" cy="20" r="1.4" />
               <circle cx="17" cy="20" r="1.4" />

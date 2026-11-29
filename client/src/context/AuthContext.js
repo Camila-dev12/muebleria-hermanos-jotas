@@ -1,50 +1,69 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getProfile, loginUser, registerUser } from '../services/authService';
-import { TOKEN_STORAGE_KEY } from '../services/httpClient';
+import { setUnauthorizedHandler, TOKEN_STORAGE_KEY } from '../services/httpClient';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY));
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
+  const [loading, setLoading] = useState(Boolean(token));
+  const [sessionError, setSessionError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   const persistSession = useCallback(({ token: newToken, user: newUser }) => {
     localStorage.setItem(TOKEN_STORAGE_KEY, newToken);
     setToken(newToken);
     setUser(newUser);
+    setLoading(false);
+    setSessionError('');
   }, []);
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setToken(null);
     setUser(null);
+    setLoading(false);
+    setSessionError('');
   }, []);
 
+  // Si la API rechaza el token en cualquier petición (ej. venció), se cierra la sesión.
+  // Se compara con el token actual por si llega tarde la respuesta de una sesión anterior.
   useEffect(() => {
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    setUnauthorizedHandler((rejectedToken) => {
+      if (rejectedToken === localStorage.getItem(TOKEN_STORAGE_KEY)) logout();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
+
+  // Al recargar la página hay token pero no usuario: se pide el perfil para recuperar la sesión.
+  useEffect(() => {
+    if (!token || user) return undefined;
 
     let cancelled = false;
+    setLoading(true);
+    setSessionError('');
 
-    async function hydrateUser() {
-      try {
-        const profile = await getProfile(token);
-        if (!cancelled) setUser(profile);
-      } catch {
-        if (!cancelled) logout();
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
+    getProfile()
+      .then((profile) => {
+        if (cancelled) return;
+        setUser(profile);
+        setLoading(false);
+      })
+      .catch((error) => {
+        // Con un 401 la sesión ya se cerró (ver el efecto anterior). Ante cualquier otra falla
+        // (red, servidor caído) se conserva el token, porque puede seguir siendo válido.
+        if (cancelled || error.status === 401) return;
+        setSessionError('No pudimos verificar tu sesión. Revisá tu conexión y probá de nuevo.');
+        setLoading(false);
+      });
 
-    hydrateUser();
     return () => {
       cancelled = true;
     };
-  }, [token, logout]);
+  }, [token, user, attempt]);
+
+  const retrySession = useCallback(() => setAttempt((current) => current + 1), []);
 
   const login = useCallback(
     async (credentials) => {
@@ -69,13 +88,15 @@ export function AuthProvider({ children }) {
       user,
       token,
       loading,
+      sessionError,
+      retrySession,
       isAuthenticated: Boolean(user && token),
       isAdmin: user?.rol === 'admin',
       login,
       register,
       logout,
     }),
-    [user, token, loading, login, register, logout]
+    [user, token, loading, sessionError, retrySession, login, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

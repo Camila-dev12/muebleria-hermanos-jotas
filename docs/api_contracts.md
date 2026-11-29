@@ -32,7 +32,7 @@ Este documento define la interfaz de comunicación entre el frontend (React) y e
 | `categoria`        | `String`   | No        |                                          |
 | `img`              | `String`   | No        | Ruta servida por el backend (`assets/img/...`) o URL completa. |
 | `destacado`        | `Boolean`  | No        | Por defecto `false`.                     |
-| `stock`            | `Number`   | No        | Entero mayor o igual a `0`. Se puede enviar `null` para vaciarlo. |
+| `stock`            | `Number`   | No        | Entero mayor o igual a `0`. Se puede enviar `null` para vaciarlo. Sin stock definido (ausente o `null`), el producto se puede pedir sin límite; con `0`, está agotado. |
 | `descripcionCorta` | `String`   | No        | Se muestra en la tarjeta del catálogo.   |
 | `descripcion`      | `String`   | No        |                                          |
 | `colores`          | `String[]` | No        |                                          |
@@ -250,7 +250,7 @@ Todas las rutas de pedidos requieren autenticación (`Authorization: Bearer <tok
 | `createdAt`        | `String`   | Fecha de creación (ISO 8601).                                         |
 
 ### 7.1 Crear un pedido
-Crea un pedido autenticado validando precios y stock en MongoDB mediante transacción y descuento atómico.
+Crea un pedido autenticado validando precios y stock en MongoDB mediante transacción y descuento atómico. Si un producto no tiene stock definido, no se valida ni se descuenta.
 - **Método HTTP:** `POST`
 - **Ruta:** `/api/pedidos`
 - **Headers:** `Authorization: Bearer <token>`

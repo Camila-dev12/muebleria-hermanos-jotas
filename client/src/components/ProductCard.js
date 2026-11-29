@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import CartControl from './CartControl';
 import { imageUrl } from '../services/productsService';
 
-function ProductCard({ product, cart }) {
+function ProductCard({ product }) {
   const detailPath = `/productos/${product._id}`;
 
   return (
@@ -20,7 +20,7 @@ function ProductCard({ product, cart }) {
         <p>{product.descripcionCorta}</p>
         <div className="product-card__footer">
           <strong>${product.precio.toLocaleString('es-AR')}</strong>
-          <CartControl product={product} cart={cart} />
+          <CartControl product={product} />
         </div>
       </div>
     </article>
