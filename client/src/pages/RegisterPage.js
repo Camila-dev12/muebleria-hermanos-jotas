@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getRedirectPath } from '../utils/redirect';
 
 function RegisterPage() {
   const { isAuthenticated, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = getRedirectPath(location);
 
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
@@ -13,7 +16,7 @@ function RegisterPage() {
   const [error, setError] = useState('');
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={redirectTo} replace />;
   }
 
   function validateFields() {
@@ -35,7 +38,7 @@ function RegisterPage() {
     setSubmitting(true);
     try {
       await register({ nombre: nombre.trim(), email: email.trim(), password });
-      navigate('/', { replace: true });
+      navigate(redirectTo, { replace: true });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -105,7 +108,7 @@ function RegisterPage() {
         </form>
 
         <p className="auth-card__footer">
-          ¿Ya tenés cuenta? <Link to="/login">Iniciá sesión</Link>
+          ¿Ya tenés cuenta? <Link to="/login" state={location.state}>Iniciá sesión</Link>
         </p>
       </div>
     </section>

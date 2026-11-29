@@ -4,7 +4,7 @@ import useProduct from '../hooks/useProduct';
 import PRODUCT_SPECS from '../constants/productSpecs';
 import { imageUrl } from '../services/productsService';
 
-function ProductDetailPage({ cart }) {
+function ProductDetailPage() {
   const { id } = useParams();
   const { product, loading, error } = useProduct(id);
 
@@ -75,7 +75,7 @@ function ProductDetailPage({ cart }) {
           )}
 
           <div className="product-detail__cart">
-            <CartControl product={product} cart={cart} large />
+            <CartControl product={product} large />
           </div>
         </div>
       </article>

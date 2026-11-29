@@ -3,7 +3,7 @@ import ProductList from '../components/ProductList';
 import useProducts from '../hooks/useProducts';
 import { imageUrl } from '../services/productsService';
 
-function HomePage({ cart }) {
+function HomePage() {
   const { products, loading, error } = useProducts();
   const featuredProducts = products.filter((product) => product.destacado);
 
@@ -44,7 +44,6 @@ function HomePage({ cart }) {
           products={featuredProducts}
           loading={loading}
           error={error}
-          cart={cart}
         />
       </section>
     </>

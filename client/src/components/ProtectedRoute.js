@@ -2,7 +2,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 function ProtectedRoute({ children, requiredRole }) {
-  const { user, loading, isAuthenticated } = useAuth();
+  const { user, loading, sessionError, retrySession, isAuthenticated } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -11,6 +11,20 @@ function ProtectedRoute({ children, requiredRole }) {
         <p className="catalog-message" aria-busy="true">
           Verificando sesión…
         </p>
+      </section>
+    );
+  }
+
+  // Hay un token guardado pero no se pudo verificar: se ofrece reintentar en vez de pedir login.
+  if (sessionError) {
+    return (
+      <section className="auth-page">
+        <div className="catalog-message catalog-message--error" role="alert">
+          <p>{sessionError}</p>
+          <button type="button" className="button" onClick={retrySession}>
+            Reintentar
+          </button>
+        </div>
       </section>
     );
   }

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getRedirectPath } from '../utils/redirect';
 
 function LoginPage() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from?.pathname || '/';
+  const redirectTo = getRedirectPath(location);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -85,7 +86,7 @@ function LoginPage() {
         </form>
 
         <p className="auth-card__footer">
-          ¿Todavía no tenés cuenta? <Link to="/registro">Registrate acá</Link>
+          ¿Todavía no tenés cuenta? <Link to="/registro" state={location.state}>Registrate acá</Link>
         </p>
       </div>
     </section>

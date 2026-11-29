@@ -1,6 +1,6 @@
 import ProductCard from './ProductCard';
 
-function ProductList({ products, loading, error, cart }) {
+function ProductList({ products, loading, error }) {
   if (loading) {
     return (
       <div className="product-list" aria-busy="true" aria-label="Cargando productos">
@@ -28,7 +28,7 @@ function ProductList({ products, loading, error, cart }) {
   return (
     <section className="product-list" aria-label="Catálogo de productos">
       {products.map((product) => (
-        <ProductCard key={product._id} product={product} cart={cart} />
+        <ProductCard key={product._id} product={product} />
       ))}
     </section>
   );

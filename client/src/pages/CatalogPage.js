@@ -5,7 +5,7 @@ import useProducts from '../hooks/useProducts';
 
 const ALL = 'Todas';
 
-function CatalogPage({ cart }) {
+function CatalogPage() {
   const { products, loading, error } = useProducts();
   const [activeCategory, setActiveCategory] = useState(ALL);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,7 +53,6 @@ function CatalogPage({ cart }) {
         products={visibleProducts}
         loading={loading}
         error={error}
-        cart={cart}
       />
     </section>
   );

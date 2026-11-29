@@ -1,13 +1,18 @@
+import { useCart } from '../context/CartContext';
+
 /**
  * Botón para agregar un producto al carrito. Una vez agregado, se convierte
  * en un control "− cantidad +" para sumar o restar unidades.
  * No permite superar el stock del producto (si el producto tiene stock definido).
  *
- * @param {object} props.cart - { quantityOf(id), add(product), remove(id) } (ver App.js)
+ * Se bloquea mientras hay una compra en curso, para que el pedido coincida con el carrito.
+ *
+ * @param {object} props.product - producto a agregar o quitar
  * @param {boolean} [props.large] - versión grande, para la vista de detalle
  */
-function CartControl({ product, cart, large = false }) {
-  const quantity = cart.quantityOf(product._id);
+function CartControl({ product, large = false }) {
+  const { quantityOf, add, remove, isCheckingOut } = useCart();
+  const quantity = quantityOf(product._id);
   const hasStockLimit = product.stock != null;
   const reachedStock = hasStockLimit && quantity >= product.stock;
   const sizeClass = large ? ' cart-control--large' : '';
@@ -25,7 +30,8 @@ function CartControl({ product, cart, large = false }) {
       <button
         type="button"
         className={`cart-control__add${sizeClass}`}
-        onClick={() => cart.add(product)}
+        onClick={() => add(product)}
+        disabled={isCheckingOut}
         aria-label={`Agregar ${product.nombre} al carrito`}
       >
         {large ? 'Agregar al carrito' : '+ Agregar'}
@@ -39,7 +45,8 @@ function CartControl({ product, cart, large = false }) {
         <button
           type="button"
           className="cart-control__step"
-          onClick={() => cart.remove(product._id)}
+          onClick={() => remove(product._id)}
+          disabled={isCheckingOut}
           aria-label={`Quitar una unidad de ${product.nombre}`}
         >
           −
@@ -48,8 +55,8 @@ function CartControl({ product, cart, large = false }) {
         <button
           type="button"
           className="cart-control__step"
-          onClick={() => cart.add(product)}
-          disabled={reachedStock}
+          onClick={() => add(product)}
+          disabled={reachedStock || isCheckingOut}
           aria-label={`Agregar una unidad de ${product.nombre}`}
         >
           +
