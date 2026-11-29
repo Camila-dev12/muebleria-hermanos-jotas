@@ -234,6 +234,47 @@ Borra un producto de la base de datos. **Requiere autenticación con rol `admin`
 
 ---
 
+## 7. Pedidos (`/api/pedidos`)
+
+Todas las rutas de pedidos requieren autenticación (`Authorization: Bearer <token>`). El servidor toma siempre la identidad del usuario desde el JWT y los precios/stock desde MongoDB.
+
+### Modelo `Pedido`
+
+| Campo              | Tipo       | Notas                                                                 |
+|--------------------|------------|-----------------------------------------------------------------------|
+| `_id`              | `String`   | ObjectId generado por MongoDB.                                        |
+| `usuario`          | `String`   | ObjectId del usuario autenticado (tomado del JWT).                    |
+| `items`            | `Array`    | Lista de `{ producto, nombre, precioUnitario, cantidad, subtotal }`.  |
+| `total`            | `Number`   | Suma de `subtotal` calculada en el servidor.                          |
+| `estado`           | `String`   | `'confirmado'`.                                                       |
+| `createdAt`        | `String`   | Fecha de creación (ISO 8601).                                         |
+
+### 7.1 Crear un pedido
+Crea un pedido autenticado validando precios y stock en MongoDB mediante transacción y descuento atómico.
+- **Método HTTP:** `POST`
+- **Ruta:** `/api/pedidos`
+- **Headers:** `Authorization: Bearer <token>`
+- **Cuerpo:** `{ "items": [{ "productoId": "<ObjectId>", "cantidad": 2 }] }` (opcionalmente `precioEsperado` para validar cambios de precio). Cualquier `usuario`, `precio` o `total` enviado por el cliente se ignora.
+- **Respuesta de Éxito (201 Created):** `{ "data": { "_id": "...", "usuario": "...", "items": [...], "total": 97000, "estado": "confirmado" } }`
+- **Errores:** `400` (cuerpo o ítems inválidos), `401` (sin token o inválido), `404` (producto inexistente), `409` (stock insuficiente o cambio de precio).
+
+### 7.2 Listar pedidos del usuario autenticado
+- **Método HTTP:** `GET`
+- **Ruta:** `/api/pedidos`
+- **Headers:** `Authorization: Bearer <token>`
+- **Query params (opcionales):** `page`, `limit` (misma paginación que `/api/productos`).
+- **Respuesta de Éxito (200 OK):** `{ "data": [...], "pagination": { ... } }` filtrada exclusivamente por `req.user._id`.
+- **Errores:** `400` (paginación inválida), `401` (sin token o inválido).
+
+### 7.3 Obtener detalle de un pedido propio
+- **Método HTTP:** `GET`
+- **Ruta:** `/api/pedidos/:id`
+- **Headers:** `Authorization: Bearer <token>`
+- **Respuesta de Éxito (200 OK):** `{ "data": { "_id": "...", "usuario": "...", "items": [...], "total": 97000, "estado": "confirmado" } }`
+- **Errores:** `400` (`id` inválido), `401` (sin token o inválido), `404` (no existe o pertenece a otro usuario).
+
+---
+
 ## Migración desde el Sprint 3-4
 
 | Aspecto            | Sprint 3-4                                  | Sprint 5-6                                         |

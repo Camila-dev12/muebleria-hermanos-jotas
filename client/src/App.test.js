@@ -385,4 +385,46 @@ test('iniciar sesión actualiza el navbar con el perfil del usuario', async () =
 
   const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
   expect(await within(nav).findByRole('link', { name: 'Ana Pérez' })).toHaveAttribute('href', '/perfil');
+  expect(within(nav).getByRole('link', { name: 'Mis pedidos' })).toHaveAttribute('href', '/mis-pedidos');
+});
+
+test('un visitante sin sesión es redirigido a login al intentar entrar a /mis-pedidos', () => {
+  renderAt('/mis-pedidos');
+
+  expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+});
+
+test('/mis-pedidos muestra los pedidos del usuario autenticado', async () => {
+  mockApi({
+    ...loginAs(CLIENT_USER),
+    'GET /api/pedidos': () =>
+      jsonResponse(200, {
+        data: [
+          {
+            _id: '665f1c2e8b3a4d0012345699',
+            estado: 'confirmado',
+            total: 97000,
+            createdAt: '2026-11-28T12:00:00.000Z',
+            items: [{ producto: SOFA._id, nombre: 'Sofá Patagonia', precioUnitario: 48500, cantidad: 2, subtotal: 97000 }],
+          },
+        ],
+      }),
+  });
+  renderAt('/mis-pedidos');
+
+  expect(await screen.findByText(/Sofá Patagonia × 2/)).toBeInTheDocument();
+  expect(screen.getAllByText('$97.000').length).toBeGreaterThan(0);
+});
+
+test('cerrar sesión limpia el token y vuelve a mostrar Ingresar y Registrarse en el navbar', async () => {
+  mockApi({ ...loginAs(CLIENT_USER) });
+  renderAt('/perfil');
+
+  expect(await screen.findByRole('link', { name: 'Ver mis pedidos' })).toHaveAttribute('href', '/mis-pedidos');
+  await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+
+  const nav = screen.getByRole('navigation', { name: 'Navegación principal' });
+  expect(await within(nav).findByRole('link', { name: 'Ingresar' })).toHaveAttribute('href', '/login');
+  expect(within(nav).getByRole('link', { name: 'Registrarse' })).toHaveAttribute('href', '/registro');
+  expect(localStorage.getItem('mhj_auth_token')).toBeNull();
 });

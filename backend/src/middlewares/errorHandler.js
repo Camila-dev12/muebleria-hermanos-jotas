@@ -49,6 +49,16 @@ function errorHandler(err, req, res, next) {
     });
   }
 
+  if (
+    err.name === 'MongooseError' ||
+    err.name === 'MongoNetworkError' ||
+    (typeof err.message === 'string' && err.message.includes('buffering timed out'))
+  ) {
+    return res.status(503).json({
+      error: { status: 503, message: 'Base de datos no disponible (MongoDB desconectado)' },
+    });
+  }
+
   const mensajeInvalido = mensajeDeDatosInvalidos(err);
   if (mensajeInvalido) {
     return res.status(400).json({

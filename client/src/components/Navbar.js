@@ -89,6 +89,13 @@ function Navbar({ cartCount = 0 }) {
             {isAuthenticated ? (
               <>
                 <NavLink
+                  to="/mis-pedidos"
+                  className={({ isActive }) => (isActive ? 'navbar__link--active' : '')}
+                  onClick={closeMenu}
+                >
+                  Mis pedidos
+                </NavLink>
+                <NavLink
                   to="/perfil"
                   className={({ isActive }) => (isActive ? 'navbar__link--active' : '')}
                   onClick={closeMenu}
