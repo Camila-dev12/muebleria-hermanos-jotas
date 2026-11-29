@@ -8,6 +8,7 @@ const HttpError = require('../errors/HttpError');
  * - Consulta cada producto directamente en MongoDB (precios y stock reales).
  * - Valida existencia, cambio opcional de precio esperado y stock disponible.
  * - Descuenta el stock de forma atómica con condición `stock >= cantidad`.
+ *   Los productos sin stock definido no tienen límite, así que no se descuentan.
  * - Si cualquier paso falla, la transacción revierte todos los cambios.
  */
 async function crearPedidoConTransaccion(usuarioId, itemsSolicitados) {
@@ -39,17 +40,18 @@ async function crearPedidoConTransaccion(usuarioId, itemsSolicitados) {
           );
         }
 
-        const actualizado = await Product.findOneAndUpdate(
-          { _id: producto._id, stock: { $gte: item.cantidad } },
-          { $inc: { stock: -item.cantidad } },
-          { returnDocument: 'after', session }
-        );
-
-        if (!actualizado) {
-          const disponible = producto.stock ?? 0;
-          throw HttpError.conflict(
-            `Stock insuficiente para "${producto.nombre}" (disponible: ${disponible}, solicitado: ${item.cantidad})`
+        if (producto.stock != null) {
+          const actualizado = await Product.findOneAndUpdate(
+            { _id: producto._id, stock: { $gte: item.cantidad } },
+            { $inc: { stock: -item.cantidad } },
+            { returnDocument: 'after', session }
           );
+
+          if (!actualizado) {
+            throw HttpError.conflict(
+              `Stock insuficiente para "${producto.nombre}" (disponible: ${producto.stock}, solicitado: ${item.cantidad})`
+            );
+          }
         }
 
         const precioUnitario = producto.precio;

@@ -1,3 +1,8 @@
+// Valores de prueba, definidos antes de cargar la app: tienen prioridad sobre backend/.env,
+// así los tests corren sin ese archivo y nunca usan la base ni la clave reales.
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/test';
+process.env.JWT_SECRET = 'clave-solo-para-tests';
+
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -545,6 +550,35 @@ describe('Sprint 7 y 8 — Auth, JWT y Pedidos (/api/pedidos)', () => {
       body: { items: [{ productoId: prod1._id, cantidad: 0 }] },
     });
     assert.equal(badQty.status, 400);
+  });
+
+  it('E: Un producto sin stock definido se puede pedir y su stock no cambia', async () => {
+    const [aPedido, sinUnidades] = harness.seedProducts([
+      { nombre: 'Banco a pedido', precio: 9900, stock: null },
+      { nombre: 'Banco agotado', precio: 9900, stock: 0 },
+    ]);
+    const reg = await request('/api/auth/registro', {
+      method: 'POST',
+      body: { nombre: 'Cliente', email: 'cliente@ejemplo.com', password: 'password123' },
+    });
+    const token = reg.json.data.token;
+
+    const ok = await request('/api/pedidos', {
+      method: 'POST',
+      token,
+      body: { items: [{ productoId: aPedido._id, cantidad: 3 }] },
+    });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.json.data.total, 29700);
+    assert.equal(harness.getProduct(aPedido._id).stock, null);
+
+    // Stock 0 no es lo mismo que "sin definir": se rechaza.
+    const agotado = await request('/api/pedidos', {
+      method: 'POST',
+      token,
+      body: { items: [{ productoId: sinUnidades._id, cantidad: 1 }] },
+    });
+    assert.equal(agotado.status, 409);
   });
 
   it('E: Evita sobreventa ante compras concurrentes sobre el último stock disponible', async () => {
