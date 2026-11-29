@@ -28,8 +28,11 @@ function ProfilePage() {
         </dl>
 
         <div className="profile-actions">
+          <Link className="button" to="/mis-pedidos">
+            Ver mis pedidos
+          </Link>
           {isAdmin && (
-            <Link className="button button--secondary" to="/admin">
+            <Link className="button button--ghost" to="/admin">
               Ir a administración
             </Link>
           )}

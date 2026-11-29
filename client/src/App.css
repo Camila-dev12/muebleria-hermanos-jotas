@@ -1507,9 +1507,109 @@ a.link-button {
   font-weight: 600;
 }
 
+.navbar__auth a,
+.navbar__auth button {
+  white-space: nowrap;
+}
+
 .profile-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
+}
+
+/* ---------- Mis pedidos ---------- */
+
+.orders-page {
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.orders-empty {
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+}
+
+.orders-empty p {
+  margin: 0;
+  color: var(--color-texto-suave);
+}
+
+.orders-list {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.order-card {
+  background: var(--color-blanco);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.order-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.order-card__label {
+  color: var(--color-espresso);
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.order-card__date {
+  margin: 0.2rem 0 0;
+  color: var(--color-texto-suave);
+  font-size: 0.85rem;
+}
+
+.order-card__status {
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(135, 169, 107, 0.18);
+  color: #3F5A2C;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.order-card__items {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.order-card__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--color-texto);
+  font-size: 0.95rem;
+}
+
+.order-card__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--color-borde);
+}
+
+.order-card__footer strong {
+  color: var(--color-siena);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
 }
